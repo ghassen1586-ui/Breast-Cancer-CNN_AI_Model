@@ -1,0 +1,22 @@
+# Dataset (too large to commit)
+BreaKHis_v1/
+*.png
+*.tar
+*.tar.gz
+*.zip
+
+# Trained models
+*.keras
+*.h5
+
+# Python
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+venv/
+.venv/
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
