@@ -1,27 +1,40 @@
 # Breast Cancer Classification with CNN (BreakHis)
 
-Deep learning project classifying breast tumor histopathology images as **benign** or **malignant**, using the [BreakHis](https://web.inf.ufpr.br/vri/databases/breast-cancer-histopathological-database-breakhis/) dataset.
+Deep learning project classifying breast tumor histopathology images as **benign** or **malignant**, using the [BreakHis](https://web.inf.ufpr.br/vri/databases/breast-cancer-histopathological-database-breakhis/) dataset and transfer learning with **DenseNet121**.
 
 Built for the **Machine Learning & Data Mining** course (GLSI 3).
 
-> **Status:** Phase 1 (data preparation) complete. Phase 2 (modeling) in progress.
+> 🔗 **Live notebook on Kaggle:** https://www.kaggle.com/code/ghassenbenabdallah/b-m-ml
+
+---
+
+## Results
+
+| Metric | Score |
+|--------|-------|
+| Accuracy | 83% |
+| Balanced accuracy | 84% |
+| ROC AUC | 0.92 |
+| Malignant recall | 0.82 |
+| Malignant precision | 0.95 |
+
+The model separates benign from malignant tissue well (AUC 0.92) and catches 82% of malignant cases — the key metric for a cancer classifier, since a missed malignant case is the most costly error. Benign precision is lower (0.62) because benign is the minority class with few test patients, so its metrics have higher variance (see the Phase 1 limitation below).
 
 ---
 
 ## Project overview
 
 - **Task:** binary classification — benign vs malignant breast tissue.
-- **Dataset:** BreakHis — 7,909 histopathology images from 81 patients, at 4 magnifications (40×, 100×, 200×, 400×). Training uses 100×.
-- **Architecture (assigned):** DenseNet121, feature extraction (frozen backbone).
+- **Dataset:** BreakHis — 7,909 histopathology images from 81 patients, 4 magnifications (40×, 100×, 200×, 400×). Training on 100×.
+- **Architecture:** DenseNet121 (ImageNet weights), **feature extraction** — backbone frozen, custom classification head trained.
+- **Pipeline:** data augmentation, class weights for imbalance, EarlyStopping / ModelCheckpoint / ReduceLROnPlateau, Grad-CAM explainability, and a Gradio demo.
 
 ---
 
-## Phase 1 — Data preparation
-
-The goal of Phase 1 is a **leakage-free** train/validation/test split.
+## Phase 1 — Data preparation (leakage-free split)
 
 ### Key decisions
-- **Split by patient, not by image.** Images from the same patient look very similar; if a patient appeared in two splits, the model would recognize the patient instead of learning the cancer features (data leakage), giving falsely high scores.
+- **Split by patient, not by image.** Images from the same patient look very similar; if a patient appeared in two splits, the model would recognize the patient instead of the cancer (data leakage), giving falsely high scores.
 - **Stratified** on the benign/malignant label, so each split keeps the same class ratio.
 - **Reproducible:** patients sorted, then split with `random_state=42`.
 - **81 unique patients** (not 82): patient `14-13412` appears in two folders (ductal + lobular carcinoma). Splitting by patient ID keeps all their images in one split.
@@ -36,28 +49,30 @@ The goal of Phase 1 is a **leakage-free** train/validation/test split.
 Image percentages aren't exactly 70/15/15 because patients have different image counts.
 
 ### Anti-leakage checks
-The notebook asserts that:
-- no patient appears in more than one split,
-- every patient has a single label,
-- every image is assigned to exactly one split.
+The notebook asserts that no patient appears in more than one split, every patient has a single label, and every image is assigned to exactly one split.
 
 ### Limitation
 The test set has only ~4 benign patients. Since one patient's images are similar, a single misclassified patient can shift benign recall by ~25%, so test metrics have high variance.
 
 ---
 
-## Phase 2 — Modeling (coming soon)
+## Phase 2 — Modeling & evaluation
 
-Planned: DenseNet121 feature extraction, data augmentation, class weights, training callbacks, evaluation (balanced accuracy, precision/recall/F1, confusion matrix, ROC/AUC, patient-level accuracy, magnification robustness), Grad-CAM, and a Gradio demo.
+- **Preprocessing:** resize to 224×224, DenseNet `preprocess_input`, data augmentation (flips, rotations, zoom — chosen because histology images have no fixed orientation).
+- **Model:** DenseNet121 frozen backbone + GlobalAveragePooling + Dense + Dropout.
+- **Training:** Adam, binary cross-entropy, class weights, 50 epochs max with early stopping.
+- **Evaluation:** accuracy, balanced accuracy, precision/recall/F1, confusion matrix, ROC/AUC.
+- **Explainability:** Grad-CAM heatmaps to check the model looks at tumor tissue, not artifacts (borders, staining).
+- **Demo:** a Gradio interface — upload an image, get the predicted class and probability.
 
 ---
 
 ## Repository structure
 
 ```
-breast-cancer-cnn/
+Breast-Cancer-CNN_AI_Model/
 ├── notebooks/
-│   └── phase1_data_split.ipynb     # data prep + split notebook
+│   └── breast_cancer_cnn.ipynb     # full pipeline: split + model + Grad-CAM + demo
 ├── data/
 │   └── split.csv                   # one row per image: path, patient_id, label, split
 ├── README.md
@@ -65,15 +80,15 @@ breast-cancer-cnn/
 └── .gitignore
 ```
 
-> The image dataset itself is **not** included (too large). Download it from Kaggle or the [official source](https://web.inf.ufpr.br/vri/databases/breast-cancer-histopathological-database-breakhis/).
+> The image dataset and the trained model (`.keras`) are **not** included (too large). Download the dataset from Kaggle or the [official source](https://web.inf.ufpr.br/vri/databases/breast-cancer-histopathological-database-breakhis/); the model is regenerated by running the notebook.
 
 ---
 
-## How to reproduce Phase 1
+## How to run
 
 1. Get the BreakHis dataset (e.g. the `BreaKHis_v1` folder from Kaggle).
-2. Open `notebooks/phase1_data_split.ipynb` (Kaggle or local Jupyter).
-3. Run all cells — it builds the image table, splits by patient, runs the assertions, and writes `data/split.csv`.
+2. Open the notebook on Kaggle (GPU) or locally.
+3. Run all cells — it builds the split, trains the model, evaluates it, and launches the Grad-CAM visualizations and the demo.
 
 ---
 
