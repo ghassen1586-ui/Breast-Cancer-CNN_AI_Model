@@ -1,24 +1,34 @@
 # Breast Cancer Classification with CNN (BreakHis)
 
-Deep learning project classifying breast tumor histopathology images as **benign** or **malignant**, using the [BreakHis](https://web.inf.ufpr.br/vri/databases/breast-cancer-histopathological-database-breakhis/) dataset and transfer learning with **DenseNet121**.
+Deep learning project classifying breast tumor histopathology images as **benign** or **malignant**, using the [BreakHis](https://web.inf.ufpr.br/vri/databases/breast-cancer-histopathological-database-breakhis/) dataset and transfer learning with **DenseNet121** (feature extraction).
 
-Built for the **Machine Learning & Data Mining** course (GLSI 3).
+Built for the **Machine Learning & Data Mining** course (GLSI 3). Configuration: DenseNet121 + feature extraction (frozen backbone).
 
-> 🔗 **Live notebook on Kaggle:** https://www.kaggle.com/code/ghassenbenabdallah/b-m-ml
+> 🔗 **Live notebook on Kaggle:** https://www.kaggle.com/code/ghassenbenabdallah/notebookd1ab140570
 
 ---
 
-## Results
+## Results (on the reference test set, 100×)
 
 | Metric | Score |
 |--------|-------|
-| Accuracy | 83% |
-| Balanced accuracy | 84% |
-| ROC AUC | 0.92 |
-| Malignant recall | 0.82 |
-| Malignant precision | 0.95 |
+| ROC AUC | 0.928 |
+| Image-level accuracy | 0.87 |
+| Patient-level accuracy (majority vote) | 0.923 (12/13 patients) |
+| Malignant recall | 0.883 |
 
-The model separates benign from malignant tissue well (AUC 0.92) and catches 82% of malignant cases — the key metric for a cancer classifier, since a missed malignant case is the most costly error. Benign precision is lower (0.62) because benign is the minority class with few test patients, so its metrics have higher variance (see the Phase 1 limitation below).
+The model separates benign from malignant tissue well (AUC 0.928). Patient-level accuracy is higher than image-level because the majority vote across each patient's images smooths out isolated per-image mistakes. The one misclassified patient (14-13418DE) is a malignant case predicted benign — a false negative, the most costly error type for a cancer classifier.
+
+### Magnification robustness (trained on 100×, tested on all magnifications)
+
+| Magnification | Accuracy | Malignant recall |
+|---------------|----------|------------------|
+| 40× | 0.888 | 0.853 |
+| 100× | 0.870 | 0.883 |
+| 200× | 0.885 | 0.908 |
+| 400× | 0.816 | 0.823 |
+
+The model generalizes across magnifications it never trained on. The largest drop is at 400×, where the cell-level texture differs most from the 100× training images.
 
 ---
 
@@ -26,44 +36,32 @@ The model separates benign from malignant tissue well (AUC 0.92) and catches 82%
 
 - **Task:** binary classification — benign vs malignant breast tissue.
 - **Dataset:** BreakHis — 7,909 histopathology images from 81 patients, 4 magnifications (40×, 100×, 200×, 400×). Training on 100×.
-- **Architecture:** DenseNet121 (ImageNet weights), **feature extraction** — backbone frozen, custom classification head trained.
-- **Pipeline:** data augmentation, class weights for imbalance, EarlyStopping / ModelCheckpoint / ReduceLROnPlateau, Grad-CAM explainability, and a Gradio demo.
+- **Architecture:** DenseNet121 (ImageNet weights), **feature extraction** — backbone frozen, custom head trained (GlobalAveragePooling + Dense + Dropout).
+- **Pipeline:** data augmentation (flips, rotation, zoom, brightness/contrast), class weights for imbalance, EarlyStopping / ModelCheckpoint / ReduceLROnPlateau, Grad-CAM explainability, and a Gradio demo.
 
 ---
 
 ## Phase 1 — Data preparation (leakage-free split)
 
-### Key decisions
 - **Split by patient, not by image.** Images from the same patient look very similar; if a patient appeared in two splits, the model would recognize the patient instead of the cancer (data leakage), giving falsely high scores.
-- **Stratified** on the benign/malignant label, so each split keeps the same class ratio.
-- **Reproducible:** patients sorted, then split with `random_state=42`.
-- **81 unique patients** (not 82): patient `14-13412` appears in two folders (ductal + lobular carcinoma). Splitting by patient ID keeps all their images in one split.
+- **Stratified** on the benign/malignant label; **reproducible** (patients sorted, `random_state=42`).
+- **81 unique patients** (not 82): patient `14-13412` appears in two folders (ductal + lobular carcinoma); splitting by patient ID keeps all their images in one split.
+- **Anti-leakage assertions:** no patient in more than one split, one label per patient, every image assigned once.
+- **Limitation:** the test set has few benign patients, so its metrics have higher variance.
 
-### Split result
-| Split | Benign patients | Malignant patients | Total patients | % of images |
-|-------|-----------------|--------------------|----------------|-------------|
-| Train | 17 | 39 | 56 | ~69% |
-| Validation | 3 | 9 | 12 | ~14% |
-| Test | 4 | 9 | 13 | ~17% |
-
-Image percentages aren't exactly 70/15/15 because patients have different image counts.
-
-### Anti-leakage checks
-The notebook asserts that no patient appears in more than one split, every patient has a single label, and every image is assigned to exactly one split.
-
-### Limitation
-The test set has only ~4 benign patients. Since one patient's images are similar, a single misclassified patient can shift benign recall by ~25%, so test metrics have high variance.
+Phase 2 uses the teacher's validated reference split so all students' results are comparable.
 
 ---
 
-## Phase 2 — Modeling & evaluation
+## Phase 2 — Modeling, evaluation, explainability, demo
 
-- **Preprocessing:** resize to 224×224, DenseNet `preprocess_input`, data augmentation (flips, rotations, zoom — chosen because histology images have no fixed orientation).
-- **Model:** DenseNet121 frozen backbone + GlobalAveragePooling + Dense + Dropout.
-- **Training:** Adam, binary cross-entropy, class weights, 50 epochs max with early stopping.
-- **Evaluation:** accuracy, balanced accuracy, precision/recall/F1, confusion matrix, ROC/AUC.
-- **Explainability:** Grad-CAM heatmaps to check the model looks at tumor tissue, not artifacts (borders, staining).
-- **Demo:** a Gradio interface — upload an image, get the predicted class and probability.
+- **Preprocessing:** resize to 224×224, DenseNet `preprocess_input`.
+- **Training:** Adam, binary cross-entropy, class weights, max 50 epochs with the three required callbacks.
+- **Evaluation:** accuracy, balanced accuracy, precision/recall/F1, confusion matrix, ROC/AUC, patient-level accuracy, magnification robustness, plus training time, inference time, parameter count and model size.
+- **Explainability:** Grad-CAM on 5 correctly classified and 5 misclassified test images — the model attends to tumor tissue rather than artifacts.
+- **Demo:** a Gradio interface — upload an image, get the predicted class, per-class probabilities, and the Grad-CAM overlay.
+
+> Note on the training curves: train accuracy appears lower than validation accuracy because augmentation and dropout are only active during training (the model is scored on harder, distorted images while training). This is the opposite of overfitting.
 
 ---
 
@@ -74,21 +72,13 @@ Breast-Cancer-CNN_AI_Model/
 ├── notebooks/
 │   └── breast_cancer_cnn.ipynb     # full pipeline: split + model + Grad-CAM + demo
 ├── data/
-│   └── split.csv                   # one row per image: path, patient_id, label, split
+│   └── split_groupeA_BreakHis.csv  # reference split (one row per image)
 ├── README.md
 ├── requirements.txt
 └── .gitignore
 ```
 
 > The image dataset and the trained model (`.keras`) are **not** included (too large). Download the dataset from Kaggle or the [official source](https://web.inf.ufpr.br/vri/databases/breast-cancer-histopathological-database-breakhis/); the model is regenerated by running the notebook.
-
----
-
-## How to run
-
-1. Get the BreakHis dataset (e.g. the `BreaKHis_v1` folder from Kaggle).
-2. Open the notebook on Kaggle (GPU) or locally.
-3. Run all cells — it builds the split, trains the model, evaluates it, and launches the Grad-CAM visualizations and the demo.
 
 ---
 
