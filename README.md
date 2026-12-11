@@ -4,7 +4,7 @@ Deep learning project classifying breast tumor histopathology images as **benign
 
 Built for the **Machine Learning & Data Mining** course (GLSI 3). Configuration: DenseNet121 + feature extraction (frozen backbone).
 
-> 🔗 **Live notebook on Kaggle:** https://www.kaggle.com/code/ghassenbenabdallah/notebookd1ab140570
+> 🔗 **Live notebook on Kaggle:** https://www.kaggle.com/code/ghassenbenabdallah/breakhis-cnn
 
 ---
 
